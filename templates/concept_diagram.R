@@ -6,6 +6,16 @@
 # status: an estimate state per node (references/status.md) or NA, drawn as a badge on the node's top edge with a
 # key along the bottom of the canvas; source status_badge.R first. Overview marks use only these words, never
 # marks of the deck's own.
+# drawn_text.R records the words each exhibit draws (see that file); load it from this file's folder.
+local({
+  if (exists("drawn_text", mode = "function")) return(invisible())
+  sourced <- Filter(Negate(is.null), lapply(sys.frames(), function(frame) frame$ofile))
+  script <- grep("^--file=", commandArgs(), value = TRUE)
+  here <- if (length(sourced)) dirname(sourced[[length(sourced)]]) else if (length(script)) dirname(sub("^--file=", "", script[1])) else "."
+  if (!file.exists(file.path(here, "drawn_text.R"))) stop("source templates/drawn_text.R before this helper")
+  sys.source(file.path(here, "drawn_text.R"), envir = globalenv())
+})
+
 concept_diagram <- function(nodes, edges, file, node_width = 0.25, node_height = 0.19,
                             width = 10, height = 4.5, family = "Arial", point_size = 18) {
   stopifnot(all(c("id", "label", "x", "y") %in% names(nodes)),
@@ -59,6 +69,8 @@ concept_diagram <- function(nodes, edges, file, node_width = 0.25, node_height =
                     (nodes$y[from] + nodes$y[to]) / 2 + 0.055,
                     gp = grid::gpar(fontfamily = family, fontsize = point_size - 4, col = "#595959"))
   }
+  strings <- grob_strings(grid::grid.grab())
+  on.exit(drawn_text(file, strings), add = TRUE, after = TRUE)   # after the device closes
   invisible(file)
 }
 

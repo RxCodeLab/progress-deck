@@ -1,4 +1,4 @@
-// Usage: deck.sh build build_example.js [directory-with-storyline-and-manifest]
+// Usage: deck.sh build build_example.js [directory-with-storyline-and-manifest] [output.pptx]
 const fs = require('node:fs');
 const path = require('node:path');
 const sharp = require('sharp');
@@ -6,6 +6,7 @@ const makeDeck = require('deck_lib');
 
 const defaultInput = path.join(__dirname, '..', 'examples', 'recovery');
 const input = process.argv[2] || defaultInput;
+const output = process.argv[3] || 'example_progress.pptx';
 
 function readTable(filename, section, { optional = false } = {}) {
   const lines = fs.readFileSync(path.join(input, filename), 'utf8').split(/\r?\n/);
@@ -19,9 +20,13 @@ function readTable(filename, section, { optional = false } = {}) {
     .map(line => line.split(/(?<!\\)\|/).slice(1, -1).map(cell => cell.trim().replace(/\\\|/g, '|')));
   const [head, , ...body] = rows;
   if (!head || !body.length) throw new Error(`Missing table under "${section}" in ${filename}`);
-  if (new Set(head).size !== head.length || body.some(row => row.length !== head.length)) {
-    throw new Error(`Invalid or ambiguous table under "${section}" in ${filename}`);
-  }
+  if (new Set(head).size !== head.length) throw new Error(`Repeated column names under "${section}" in ${filename}`);
+  body.forEach((row, i) => {
+    if (row.length !== head.length) {
+      throw new Error(`${filename}, table under "${section}", row ${i + 1}: ${row.length} cells; the header has ` +
+        `${head.length}. A literal | inside a cell splits it: write it as \\|.`);
+    }
+  });
   return body.map(row => Object.fromEntries(head.map((label, i) => [label, row[i]])));
 }
 
@@ -54,12 +59,17 @@ async function build() {
   if (!('Display source' in storyline[0])) throw new Error('Slide plan needs a Display source column');
   // Section display labels: English unless the storyline folder maps them in deck_sections.txt.
   const sectionLabels = makeDeck.sectionLabels(path.join(input, 'deck_sections.txt'));
-  const deck = makeDeck('example_progress.pptx', { title: storyline[0][claim], sectionLabels });
+  const deck = makeDeck(output, { title: storyline[0][claim], sectionLabels });
 
   if ([...exhibits.values()].some(exhibit => exhibit.Asset === 'usual-care-440.png')) {
     // Synthetic test panels have the same pixel canvas and different DPI metadata.
     await sharp('img/aligned/usual-care.png').withMetadata({ density: 440 })
       .toFile('img/aligned/usual-care-440.png');
+    // The copy draws the same words: carry the drawn-text record over with the copy's own MD5.
+    const record = JSON.parse(fs.readFileSync('img/aligned/usual-care.png.text.json', 'utf8'));
+    record.png = 'usual-care-440.png';
+    record.md5 = require('crypto').createHash('md5').update(fs.readFileSync('img/aligned/usual-care-440.png')).digest('hex');
+    fs.writeFileSync('img/aligned/usual-care-440.png.text.json', JSON.stringify(record) + '\n');
   }
   await deck.loadFigs(['img', 'img/aligned']);
 
@@ -95,7 +105,7 @@ async function build() {
     const section = makeDeck.SECTIONS.includes(row.Section) ? row.Section : undefined;
     const part = section ? sublabel : undefined;
     // Diagrams drawn to the concept canvas, R diagrams included, go on conceptSlide; figSlide would shrink them.
-    if (assets.length === 1 && ['Concept', 'R diagram'].includes(assets[0].Type)) {
+    if (assets.length === 1 && ['Concept', 'Concept overview', 'R diagram'].includes(assets[0].Type)) {
       deck.conceptSlide({ title, sub, src, analysis, section, sublabel: part, backup, fig: assets[0].Asset, alt: assets[0]['Alt text'] });
     } else {
       const options = {

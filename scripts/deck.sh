@@ -3,7 +3,11 @@
 # deck.sh check [--require-render|--inspection-only] [--config-dir DIR] [--slide-plan storyline.md] <deck.pptx> [output-parent]
 # deck.sh titles [--font F --size PT --width IN --lang L] <storyline.md>  measure Slide plan titles before review
 # deck.sh verify <check-run> [empty-image-packet]              verify the retained files and optionally stage slide images
-# deck.sh diff [--text] <previous> <new>                       changed native text per slide, for the qualifier diff
+# deck.sh diff [--text] [--fix-log F] <previous> <new>         changed text per slide; with --fix-log, the stalled-slide rules
+# deck.sh lock <delivered-folder> --check-run <check-run> [--replace]  at handover: hash each slide's sources and slide
+# deck.sh update-start <delivered-folder> <new-folder>        copy the delivered folder (no deck, lock or checks), then plan
+# deck.sh update-plan <delivered-folder> --new <new-folder>   per slide key: carried, check, missing, refreshed or new
+# deck.sh update-check <delivered-folder> <new-folder> <check-run>  plan current, carried slides identical by key
 # deck.sh concept <ratio|textsize|whiten|ab-packet|ab-decide> ... concept-figure tools for the PaperBanana A/B
 # deck.sh review <lens> <packet> <record.json> [options]       stage a review packet and prompt for any reviewer
 # deck.sh review check-packet <record.json>                    confirm a reader changed no staged file
@@ -62,7 +66,11 @@ case "$cmd" in
       else echo "Fix the failures above (an overflow or wording hit is enough) and rerun the check." >&2; fi; fi' EXIT
     cp -p -- "$deck" "$snapshot"
     # The slide plan defaults to storyline.md in the policy directory; the check fails without one.
-    "${PY[@]}" "$HERE/scripts/inspect_deck.py" check "$snapshot" "$out/$name.md" "$config" ${plan:+--slide-plan "$plan"}
+    # Drawn text: the build's record beside the deck, and R sidecars under the deck and policy folders.
+    drawn=(--drawn-text "$(dirname "$deck")")
+    [ "$(cd -- "$config" && pwd -P)" = "$(dirname "$deck")" ] || drawn+=(--drawn-text "$config")
+    "${PY[@]}" "$HERE/scripts/inspect_deck.py" check "$snapshot" "$out/$name.md" "$config" ${plan:+--slide-plan "$plan"} \
+      "${drawn[@]}"
     # Optional Office package validator from the pptx skill.
     v=${PPTX_VALIDATOR:-$(ls "$HOME"/.claude/skills/synced/*/pptx/scripts/office/validate.py "$HOME"/.claude/skills/pptx/scripts/office/validate.py 2>/dev/null | head -1 || true)}
     if [ -n "$auto_offline" ] && ! "${VPY[@]}" -c 'import lxml, defusedxml' >/dev/null 2>&1; then
@@ -89,6 +97,7 @@ case "$cmd" in
   titles) prefer_offline; "${PY[@]}" "$HERE/scripts/inspect_deck.py" titles "$@" ;;
   verify) prefer_offline; "${PY[@]}" "$HERE/scripts/inspect_deck.py" verify "$@" ;;
   diff) prefer_offline; "${PY[@]}" "$HERE/scripts/inspect_deck.py" diff "$@" ;;
+  lock|update-start|update-plan|update-check) prefer_offline; "${PY[@]}" "$HERE/scripts/update_deck.py" "$cmd" "$@" ;;
   review) prefer_offline; "${PY[@]}" "$HERE/scripts/review_packet.py" "$@" ;;
   concept)
     prefer_offline
@@ -97,5 +106,5 @@ case "$cmd" in
       CPY=(env -u UV_OFFLINE "${CPY[@]}")   # image packages are not cached yet: let uv fetch them
     fi
     "${CPY[@]}" "$HERE/scripts/concept_ab.py" "$@" ;;
-  *) sed -n '2,10p' "$0"; exit 1 ;;
+  *) sed -n '2,14p' "$0"; exit 1 ;;
 esac

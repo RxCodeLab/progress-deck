@@ -17,6 +17,15 @@
 # follow-up both fit, and the boxes carry their days as text, as in the paper. notes are grey lines under the
 # figure, for abbreviations and footnote marks.
 suppressPackageStartupMessages(library(ggplot2))
+# drawn_text.R records the words each exhibit draws (see that file); load it from this file's folder.
+local({
+  if (exists("drawn_text", mode = "function")) return(invisible())
+  sourced <- Filter(Negate(is.null), lapply(sys.frames(), function(frame) frame$ofile))
+  script <- grep("^--file=", commandArgs(), value = TRUE)
+  here <- if (length(sourced)) dirname(sourced[[length(sourced)]]) else if (length(script)) dirname(sub("^--file=", "", script[1])) else "."
+  if (!file.exists(file.path(here, "drawn_text.R"))) stop("source templates/drawn_text.R before this helper")
+  sys.source(file.path(here, "drawn_text.R"), envir = globalenv())
+})
 
 DESIGN_COLOURS <- c(inclusion = "#1FADE4", exclusion = "#1FADE4", washout = "#7BA9C0", covariate = "#2D579A",
                     exposure = "#1F2A5C", followup = "#1DAF52")
@@ -123,6 +132,7 @@ design_diagram <- function(rows, entry, file, notes = NULL, family = "Arial", wi
     theme_void(base_family = family) + theme(plot.margin = margin(2, 5, 2, 5))
   dir.create(dirname(file), showWarnings = FALSE, recursive = TRUE)
   ggsave(paste0(file, ".png"), p, width = width, height = height, dpi = 220, device = ragg::agg_png, bg = "white")
+  drawn_text(paste0(file, ".png"), grob_strings(ggplotGrob(p)))
   # cairo_pdf embeds the fonts; R builds without Cairo fall back to the base pdf device
   ggsave(paste0(file, ".pdf"), p, width = width, height = height, device = if (capabilities("cairo")) cairo_pdf else "pdf", bg = "white")
   invisible(p)

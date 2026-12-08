@@ -8,13 +8,13 @@
 | Concept proof | The R overview branches to both care groups and then to both outcomes. Check all six arrowheads and labels against the brief. |
 | Content self-check | Methods gives 24 allocated and assessed per arm. Results shows both named arms, the week-four endpoint, 16/24 versus 10/24 and a +25 percentage-point difference with an interval from −2 to +52. The summary keeps the week-four and design-open follow-up scopes in their own rows. |
 | Design self-check | The Methods and Results tags match. The primary results explain the outcome and subtraction direction next to the values. The supporting plots use equal axes and define the visit-level count. |
-| Independent review | The synthetic build has no independent content, Design KB or first-viewer reports. This is a worked example and has no assigned review handover state. |
+| Independent review | The synthetic build has no independent content, design or first-viewer reports. This is a worked example and has no assigned review handover state. |
 
 ## Handover examples
 
 | State | Example entry |
 |---|---|
-| **Passed** | Take precedence through round four when content and Design KB report zero Important on the same checked revision and the fresh first-viewer report is present. Record the identity, all three reports, each reader stall as fixed or open with a reason, and the last fresh reader's counts and persistent set. |
+| **Passed** | Take precedence through round four when content and design report zero Important on the same checked revision and the fresh first-viewer report is present. Record the identity, all three reports, each reader stall as fixed or open with a reason, and the last fresh reader's counts and persistent set. |
 | **Capped** | Round four ended without a pass or a verified post-cap fix. Record the checked identity, reports and remaining findings. |
 | **Capped with targeted fix** | Round four ended without a pass and the coordinator verified post-cap changes. Record both checked identities, the concrete fixes, qualifiers kept, coordinator verification, remaining items and reports tied to the prior render. End independent review. |
 | **Blocked** | A required review or render could not run before completion. Record the current candidate or checked identity, the unavailable step, the reason and what is needed to resume. |

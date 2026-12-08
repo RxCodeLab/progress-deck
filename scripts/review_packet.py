@@ -21,6 +21,7 @@ COMMANDS = ("codex", "claude-headless")      # runtimes the launcher can start i
 FRESH = ("first-viewer", "questions", "answers", "weak-claims")   # a new reader every time
 CONTEXT_FREE = ("first-viewer", "questions")  # readers that must not see project context
 REPORTS = ("questions", "answers", "weak-claims")   # lenses with their own report format
+REQUEST = ("storyline", "content", "design", "weak-claims", "answers")   # lenses whose brief quotes the user's request
 # Clearing the parent agent session's variables keeps a launch from inside a session from linking to it.
 SESSION_VARIABLES = ("CLAUDECODE", "CLAUDE_CODE_SESSION_ID")
 CLAUDE = ["env", *(part for name in SESSION_VARIABLES for part in ("-u", name)), "claude", "-p", "--no-session-persistence",
@@ -125,10 +126,17 @@ def build_date(path):
 
 
 def design_checklist(args, previous):
-    configured = os.environ.get("DESIGN_KB")
-    if not configured:
-        home = Path(os.environ.get("PROGRESS_DECK_HOME") or Path.home() / ".local/share/progress-deck").expanduser()
-        pointer = home / "design_kb_path"
+    """The bundled checklist, always staged and sufficient for a design pass, plus an optional external design
+    checklist named by DECK_DESIGN_CHECKLIST or the one-line pointer file design_checklist_path, staged in addition
+    when it exists. The older names DESIGN_KB and design_kb_path are still read."""
+    bundled = REFERENCES / "design_checklist.md"
+    checklist = {"kind": "bundled", "file": bundled.name, "version": f"sha256:{sha256(bundled)}",
+                 "sha256": sha256(bundled)}
+    configured = os.environ.get("DECK_DESIGN_CHECKLIST") or os.environ.get("DESIGN_KB")
+    home = Path(os.environ.get("PROGRESS_DECK_HOME") or Path.home() / ".local/share/progress-deck").expanduser()
+    for pointer in (home / "design_checklist_path", home / "design_kb_path"):
+        if configured:
+            break
         try:
             lines = pointer.read_text(encoding="utf-8").strip().splitlines()
         except (OSError, UnicodeError):
@@ -139,22 +147,24 @@ def design_checklist(args, previous):
         checksum = sha256(path) if path and path.is_file() else None
     except OSError:
         checksum = None
+    paths = [(bundled, "design-checklist.md")]
     if checksum:
         if args.design_sha256 and checksum != args.design_sha256.lower():
-            raise SystemExit("selected design checklist does not match --design-sha256")
+            raise SystemExit("the external design checklist does not match --design-sha256")
         version = args.design_version
-        if not version and previous and previous["kind"] == "design-kb":
-            version = previous["version"]
-        checklist = {"kind": "design-kb", "file": path.name, "source": str(path),
-                     "version": version or f"sha256:{checksum}", "sha256": checksum,
-                     "build_date": build_date(path)}
-    else:
-        path = REFERENCES / "design_checklist.md"
-        checksum = sha256(path)
-        checklist = {"kind": "bundled-only", "file": path.name, "version": f"sha256:{checksum}", "sha256": checksum}
-    if previous and any(checklist[key] != previous[key] for key in ("kind", "version", "sha256")):
-        raise SystemExit("the design checklist changed; restore the pinned checklist for this lens")
-    return path, checklist
+        old_extra = (previous or {}).get("external")
+        if not version and old_extra:
+            version = old_extra["version"]
+        checklist["external"] = {"file": path.name, "version": version or f"sha256:{checksum}", "sha256": checksum,
+                                 "build_date": build_date(path)}
+        paths.append((path, "design-checklist-external.md"))
+    elif args.design_sha256:
+        raise SystemExit("--design-sha256 names an external design checklist, but none is configured or readable")
+    if previous and (previous.get("sha256") != checklist["sha256"] or
+                     (previous.get("external") or {}).get("sha256") != (checklist.get("external") or {}).get("sha256")):
+        raise SystemExit("the design checklist changed; restore the pinned checklist for this lens or start a new "
+                         "design review series")
+    return paths, checklist
 
 
 def approved_inputs(args, previous_checklist, previous_revision, revision):
@@ -165,12 +175,17 @@ def approved_inputs(args, previous_checklist, previous_revision, revision):
     if args.manifest:
         files.append((args.manifest, "figure_manifest.md"))
     if args.lens == "design":
-        path, checklist = design_checklist(args, previous_checklist)
-        files.append((path, "design-checklist.md"))
+        paths, checklist = design_checklist(args, previous_checklist)
+        files.extend(paths)
+    if args.lens == "storyline":
+        # The storyline prompt applies the planning checks P1 to P3 of the bundled checklist.
+        files.append((REFERENCES / "design_checklist.md", "design-checklist.md"))
+    if args.lens in ("storyline", "design"):
+        # Both prompts judge the Role column and density against the role guides.
+        files.append((REFERENCES / "slide_roles.md", "slide_roles.md"))
     if args.lens == "answers":
         files.append((args.questions, "questions.md"))
-    if (args.lens in ("storyline", "content", "answers", "weak-claims") or
-            checklist and checklist["kind"] == "design-kb") and not args.evidence:
+    if args.lens in ("storyline", "content", "answers", "weak-claims") and not args.evidence:
         raise SystemExit(f"{args.lens} review requires independently checkable --evidence")
     if args.lens == "content" and previous_revision and previous_revision != revision and not args.prior_scope:
         raise SystemExit("content review on a changed render requires --prior-scope")
@@ -222,14 +237,14 @@ def image_line(images):
 
 
 def checklist_lines(checklist):
-    if checklist["kind"] == "bundled-only":
-        return [f"Checklist: the bundled feedback checks in design-checklist.md (sha256 {checklist['sha256']}).",
-                "Record “design reviewed against the bundled checks only, not a pass”."]
-    date = checklist.get("build_date") or "not stated in the file"
-    return [f"Checklist: the full Design KB checklist staged as design-checklist.md "
-            f"(source file {checklist['file']}, build date {date}, version {checklist['version']}, "
-            f"sha256 {checklist['sha256']}).",
-            "This is a full Design KB review. Record the checklist file, build date and sha256 above in the report."]
+    lines = [f"Checklist: design-checklist.md, the skill's design checklist (sha256 {checklist['sha256']})."]
+    extra = checklist.get("external")
+    if extra:
+        date = extra.get("build_date") or "not stated in the file"
+        lines.append(f"Also apply the external design checklist staged as design-checklist-external.md (source file "
+                     f"{extra['file']}, build date {date}, version {extra['version']}, sha256 {extra['sha256']}); "
+                     "its findings count like any other. Record its file, date and sha256 in the report.")
+    return lines
 
 
 def prompt_for(args, files, identity, checklist, settings, packet, images):
@@ -251,6 +266,13 @@ def prompt_for(args, files, identity, checklist, settings, packet, images):
             kept += ["These are only the slides changed since the last review; skip the retell. Start the report "
                      "with the number of stuck slides and the number of “cannot tell” slides. Count each stuck slide "
                      "as Important."]
+            if args.context_slides:
+                shown = ", ".join(str(number) for number in args.context_slides)
+                many = len(args.context_slides) > 1
+                kept.append(f"{'Slides' if many else 'Slide'} {shown} {'are' if many else 'is'} included only because "
+                            f"{'they introduce' if many else 'it introduces'} terms the changed slides use. Read "
+                            f"{'them' if many else 'it'} first for those terms and write no row for "
+                            f"{'them' if many else 'it'}.")
             text = "\n\n".join(kept)
         prompt = [text]
         if handover:
@@ -260,6 +282,12 @@ def prompt_for(args, files, identity, checklist, settings, packet, images):
         prompt = [text] + ([folder, image_line(images)] if handover else [])
         return "\n\n".join(prompt) + "\n"
     prompt = [text, "Read only the staged packet files and any attached current slide images."]
+    if args.request:
+        quoted = "\n".join("> " + line if line.strip() else ">" for line in
+                           args.request.read_text(encoding="utf-8").strip().splitlines())
+        withheld = (" These are the parts cleared for this review; other parts were withheld from this packet."
+                    if args.request_partial else "")
+        prompt.insert(0, f"The user's request for this deck, quoted verbatim.{withheld}\n\n{quoted}")
     if handover:
         prompt.append(folder)
         if images:
@@ -267,6 +295,12 @@ def prompt_for(args, files, identity, checklist, settings, packet, images):
     prompt += ["Packet files: " + ", ".join(name for _, name in files), f"Revision: {identity}"]
     if checklist:
         prompt.extend(checklist_lines(checklist))
+    elif args.lens == "storyline":
+        prompt.append("design-checklist.md holds the planning checks P1 to P3 that this review applies.")
+    if args.lens in ("storyline", "design"):
+        prompt.append("slide_roles.md holds the slide roles, each type's word guide and the pacing rules; deck-text.md "
+                      "gives each main slide's role, type and guide in its header." if args.lens == "design" else
+                      "slide_roles.md holds the slide roles, each type's word guide and the pacing rules.")
     if args.lens not in REPORTS:
         prompt.append(brief_text("report"))
     return "\n\n".join(prompt) + "\n"
@@ -350,7 +384,7 @@ def stage(args):
         images = identity_record["images"]
         if args.slides:
             # A short pass on the slides a post-cap fix changed: the other main-slide images leave the packet.
-            keep = {f"slide-{number:02d}.png" for number in args.slides}
+            keep = {f"slide-{number:02d}.png" for number in args.slides + (args.context_slides or [])}
             if not keep <= {image["file"] for image in images}:
                 raise SystemExit("--slides names a slide that is not a staged main slide")
             for image in images:
@@ -366,7 +400,8 @@ def stage(args):
         shutil.copyfile(source, target)
         if sha256(target) != digest:
             raise SystemExit(f"packet copy differs from approved input: {name}")
-        if name == "design-checklist.md" and digest != checklist["sha256"]:
+        if checklist and ((name == "design-checklist.md" and digest != checklist["sha256"]) or (
+                name == "design-checklist-external.md" and digest != checklist["external"]["sha256"])):
             raise SystemExit("the selected design checklist changed while staging the packet")
         packet_files.append({"file": name, "sha256": digest})
     if not args.check_run and sha256(packet / "storyline.md") != identity:
@@ -388,6 +423,13 @@ def stage(args):
             record["resume"] = args.resume
     if getattr(args, "slides", None):
         record["slides"] = args.slides
+        if args.context_slides:
+            record["context_slides"] = args.context_slides
+    if args.request:
+        record["request"] = {"file": str(args.request), "sha256": sha256(args.request), "partial": args.request_partial}
+    elif args.lens in REQUEST:
+        record["request"] = {"file": None, "reason": args.no_request.strip()}
+        print(f"note: no --request ({record['request']['reason']}); this brief quotes no user request.", flush=True)
     if checklist:
         record["design_checklist"] = checklist
     record_path.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
@@ -469,8 +511,17 @@ def main():
     parser.add_argument("--audience")
     parser.add_argument("--slides", type=lambda text: sorted({int(part) for part in text.split(",") if part.strip()}),
                         help="first-viewer only: the changed main slides, such as 3,7,9, for a pass after a post-cap fix")
+    parser.add_argument("--context-slides", type=lambda text: sorted({int(part) for part in text.split(",") if part.strip()}),
+                        help="with --slides: earlier main slides that define the changed slides' terms, staged as context")
     parser.add_argument("--fields", help="questions lens: two or three senior-reviewer fields separated by ;")
     parser.add_argument("--questions", type=Path, help="answers lens: the saved questions report")
+    parser.add_argument("--request", type=Path, help="the user's request, verbatim, as cleared for this reviewer; "
+                        "quoted at the top of the storyline, content, design, weak-claims and answers briefs")
+    parser.add_argument("--no-request", metavar="REASON",
+                        help="stage a storyline, content, design, weak-claims or answers brief without the user's "
+                        "request; the reason is recorded")
+    parser.add_argument("--request-partial", action="store_true",
+                        help="the request file holds only the cleared parts; the brief says others were withheld")
     parser.add_argument("--design-version")
     parser.add_argument("--design-sha256")
     args = parser.parse_args()
@@ -502,8 +553,25 @@ def main():
         parser.error("provide two or three --fields, separated by ;, only for the questions lens")
     if (args.lens == "answers") != bool(args.questions):
         parser.error("provide --questions, the saved questions report, only for the answers lens")
+    if args.context_slides and not args.slides:
+        parser.error("--context-slides adds the slides that define the changed slides' terms to a --slides pass")
+    if args.slides and args.context_slides and set(args.slides) & set(args.context_slides):
+        parser.error("a slide is either changed (--slides) or context (--context-slides), not both")
     if args.slides and args.lens != "first-viewer":
         parser.error("provide --slides only for a first-viewer pass on changed slides")
+    if args.request and args.lens not in REQUEST:
+        parser.error("the first viewer and the likely-questions reader never get the user's request")
+    if args.lens in REQUEST and not args.request and not (args.no_request or "").strip():
+        parser.error(f"the {args.lens} brief quotes the user's request: pass --request FILE (cleared for this "
+                     "reviewer), or --no-request REASON")
+    if args.request and args.no_request:
+        parser.error("give --request or --no-request, not both")
+    if args.no_request and args.lens not in REQUEST:
+        parser.error("--no-request applies only to lenses that quote the request")
+    if args.request_partial and not args.request:
+        parser.error("--request-partial describes a --request file")
+    if args.request and (not args.request.is_file() or not args.request.read_text(encoding="utf-8").strip()):
+        parser.error(f"request file is missing or empty: {args.request}")
     if args.prior_scope and args.lens != "content":
         parser.error("provide --prior-scope only for content review")
     if (args.design_version or args.design_sha256) and args.lens != "design":

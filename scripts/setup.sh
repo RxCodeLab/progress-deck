@@ -3,7 +3,8 @@
 #   node/node_modules   pptxgenjs and sharp, from npm (sharp needs Node 20.9 or later)
 #   libreoffice/        Optional Linux LibreOffice unpacked from an official .deb tarball (x86-64 or aarch64)
 # Python (3.12 with python-pptx and pypdfium2) is fetched by uv when the check script runs; this script warms the cache.
-# R packages are checked, not installed. Exits non-zero if anything required is missing; rerunning is safe.
+# R packages are checked, not installed. Optional tools are reported with what works differently without them.
+# Exits non-zero if anything required is missing; rerunning is safe.
 #   bash scripts/setup.sh
 #   SKIP_LIBREOFFICE=1 bash scripts/setup.sh
 #   LO_TARBALL=/path/LibreOffice_..._deb.tar.gz bash scripts/setup.sh   # use a tarball already downloaded
@@ -122,6 +123,29 @@ if command -v Rscript >/dev/null; then
 else
   fail "Rscript not found: the templates need R with ggplot2, ragg, gridExtra, gtable and survival"
 fi
+
+# --- Command-line tools and optional helpers --------------------------------------------------------------------
+# Each optional line says what works differently without it; README.md#dependencies lists them all.
+if command -v realpath >/dev/null; then ok "realpath"; else fail "realpath not found: deck.sh resolves paths with it (coreutils)"; fi
+if command -v git >/dev/null; then ok "git"
+else warn "git not found: the restricted-folder checks (git check-ignore, git ls-files) must be done by hand"; fi
+if command -v fc-match >/dev/null; then
+  face=$(fc-match -f '%{family}' Arial 2>/dev/null || true)
+  case "$face" in
+    *Arial*|*Liberation\ Sans*|*Arimo*) ok "fonts: Arial or a metric-compatible face ($face)" ;;
+    *) warn "no Arial or metric-compatible face (Liberation Sans, Arimo): title widths are not measured and the render decides" ;;
+  esac
+else
+  warn "fontconfig (fc-match) not found: title widths are measured only from the usual macOS and Linux font folders"
+fi
+if [ -n "${DECK_OCR:-}" ]; then ok "OCR command from DECK_OCR: $DECK_OCR"
+elif command -v tesseract >/dev/null; then ok "OCR: tesseract (reads text in images the skill did not draw)"
+else warn "no OCR engine (tesseract or DECK_OCR): images the skill did not draw are listed for a reader in the check folder"; fi
+if command -v claude >/dev/null; then ok "claude CLI (headless first viewer and questions reader)"
+else warn "claude CLI not found: run context-free readers with Codex or hand the packet to a person"; fi
+if command -v codex >/dev/null; then ok "codex CLI (optional reviewer runtime)"; else warn "codex CLI not found: optional; any other reviewer path works"; fi
+if [ -n "${PAPERBANANA_DIR:-}" ]; then ok "PaperBanana host: $PAPERBANANA_DIR"
+else warn "PAPERBANANA_DIR not set: concept figures stay on the R route (optional)"; fi
 
 if [ "$failed" = 1 ]; then echo "setup incomplete: fix the FAIL lines and rerun"; exit 1; fi
 echo "done"

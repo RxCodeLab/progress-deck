@@ -17,6 +17,15 @@
 # Sparse or invalid default bounds are omitted and explained on the exhibit.
 # digits = NULL gives one decimal, or two when every risk is under 5%.
 suppressPackageStartupMessages({ library(survival); library(ggplot2); library(grid); library(gridExtra); library(gtable) })
+# drawn_text.R records the words each exhibit draws (see that file); load it from this file's folder.
+local({
+  if (exists("drawn_text", mode = "function")) return(invisible())
+  sourced <- Filter(Negate(is.null), lapply(sys.frames(), function(frame) frame$ofile))
+  script <- grep("^--file=", commandArgs(), value = TRUE)
+  here <- if (length(sourced)) dirname(sourced[[length(sourced)]]) else if (length(script)) dirname(sub("^--file=", "", script[1])) else "."
+  if (!file.exists(file.path(here, "drawn_text.R"))) stop("source templates/drawn_text.R before this helper")
+  sys.source(file.path(here, "drawn_text.R"), envir = globalenv())
+})
 
 .cum_incidence_fit <- function(time, event, group, weights, labels, cluster = NULL) {
   n <- length(time)
@@ -160,7 +169,10 @@ cum_incidence_png <- function(time, event, group, file, weights = NULL, cluster 
   pg <- ggplotGrob(p); rg <- ggplotGrob(r)
   pg$widths <- rg$widths <- unit.pmax(pg$widths, rg$widths)
   risk_height <- unit((ng + 1) * (base_size + 5) + 14, "pt")
-  grid.draw(arrangeGrob(pg, rg, ncol = 1, heights = unit.c(unit(1, "npc") - risk_height, risk_height)))
+  drawn <- arrangeGrob(pg, rg, ncol = 1, heights = unit.c(unit(1, "npc") - risk_height, risk_height))
+  grid.draw(drawn)
+  strings <- grob_strings(drawn)
+  on.exit(drawn_text(file, strings), add = TRUE, after = TRUE)   # after the device closes
   invisible(list(file = file, fit = z$fit, curve = curve, ribbon = ribbon, risk = risk, interval_note = interval_note))
 }
 

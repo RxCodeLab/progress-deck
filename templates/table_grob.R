@@ -26,6 +26,15 @@
 # rules. A spanning header wider than the columns it spans widens them, since text
 # clipped inside a PNG is invisible to the rendered layout check; with a slot, the size floor then decides.
 suppressPackageStartupMessages({ library(gridExtra); library(gtable); library(grid) })
+# drawn_text.R records the words each exhibit draws (see that file); load it from this file's folder.
+local({
+  if (exists("drawn_text", mode = "function")) return(invisible())
+  sourced <- Filter(Negate(is.null), lapply(sys.frames(), function(frame) frame$ofile))
+  script <- grep("^--file=", commandArgs(), value = TRUE)
+  here <- if (length(sourced)) dirname(sourced[[length(sourced)]]) else if (length(script)) dirname(sub("^--file=", "", script[1])) else "."
+  if (!file.exists(file.path(here, "drawn_text.R"))) stop("source templates/drawn_text.R before this helper")
+  sys.source(file.path(here, "drawn_text.R"), envir = globalenv())
+})
 
 table_png <- function(df, file, notes = NULL, base_size = 18, family = "Arial", ink = "black", mute = "#595959",
                       align = NULL, res = 220, indent = NULL, bold = NULL, spanners = NULL, rules = NULL, wrap = NULL,
@@ -112,12 +121,13 @@ table_png <- function(df, file, notes = NULL, base_size = 18, family = "Arial", 
   rule <- function(g, t, lwd, col = ink) gtable_add_grob(g, segmentsGrob(0, 0, 1, 0, gp = gpar(col = col, lwd = lwd)), t = t, l = 1, r = ncol(g), name = paste0("rule", t))
   g <- rule(g, head_row, 1); g <- rule(g, nrow(g), 1)
   for (i in rules) g <- rule(g, head_row + i, 0.6, "#A6A6A6")
-  # Header and note lines wrap to the table's measured width.
+  # Header lines wrap to the table's measured width; note lines wrap to the slot's width when a slot is given (less
+  # the 0.3 in the PNG adds around the table), so a narrow table's notes do not end in one-word lines.
   tw <- convertWidth(sum(g$widths), "in", valueOnly = TRUE)
-  wrap_lines <- function(n, size) {
+  wrap_lines <- function(n, size, width = tw) {
     words <- strsplit(n, " ")[[1]]; lines <- character(0); cur <- ""
     for (w in words) { t <- if (cur == "") w else paste(cur, w)
-      if (cur != "" && convertWidth(grobWidth(textGrob(t, gp = gpar(fontfamily = family, fontsize = size))), "in", valueOnly = TRUE) > tw - 0.05) { lines <- c(lines, cur); cur <- w } else cur <- t }
+      if (cur != "" && convertWidth(grobWidth(textGrob(t, gp = gpar(fontfamily = family, fontsize = size))), "in", valueOnly = TRUE) > width - 0.05) { lines <- c(lines, cur); cur <- w } else cur <- t }
     c(lines, cur)
   }
   head_lines <- unlist(lapply(header, wrap_lines, size = base_size))
@@ -127,16 +137,19 @@ table_png <- function(df, file, notes = NULL, base_size = 18, family = "Arial", 
                                      gp = gpar(fontfamily = family, fontsize = base_size, col = mute)),
                          t = 1, l = 1, r = ncol(g), clip = "off", name = paste0("header", k))
   }
+  note_width <- if (is.null(slot)) tw else max(tw, slot[1] - 0.3)
+  notew <- 0
   for (n in notes) {
-    for (ln in wrap_lines(n, base_size - 2)) {
+    for (ln in wrap_lines(n, base_size - 2, note_width)) {
+      notew <- max(notew, convertWidth(grobWidth(textGrob(ln, gp = gpar(fontfamily = family, fontsize = base_size - 2))), "in", valueOnly = TRUE))
       g <- gtable_add_rows(g, unit(base_size * 1.15, "pt"))
       g <- gtable_add_grob(g, textGrob(ln, x = 0.005, hjust = 0, gp = gpar(fontfamily = family, fontsize = base_size - 2, col = mute)),
                            t = nrow(g), l = 1, r = ncol(g), clip = "off", name = paste0("note", nrow(g)))
     }
   }
-  th <- convertHeight(sum(g$heights), "in", valueOnly = TRUE); notew <- 0
+  th <- convertHeight(sum(g$heights), "in", valueOnly = TRUE)
   if (!is.null(slot)) {   # the deck library fits the PNG into the slot and never enlarges it past its drawn size
-    scale <- min(1, slot[1] / (tw + 0.3), slot[2] / (th + 0.3))
+    scale <- min(1, slot[1] / (max(tw, notew + 0.1) + 0.3), slot[2] / (th + 0.3))
     fitted <- base_size * scale   # table text; notes are two points smaller and are not held to the floor
     message(sprintf("%s: table text %.1f pt once fitted to %.1f x %.1f in", file, fitted, slot[1], slot[2]))
     if (fitted < min_pt) stop(sprintf("%s: text falls to %.1f pt in the slot (minimum %g): split the table or shorten its cells%s",
@@ -150,6 +163,7 @@ table_png <- function(df, file, notes = NULL, base_size = 18, family = "Arial", 
   on.exit(if (output %in% dev.list()) dev.off(output), add = TRUE)
   pushViewport(viewport(x = 0.15 / (max(tw, notew + 0.1) + 0.3), just = "left", width = unit(tw, "in")))
   grid.draw(g); popViewport(); invisible(dev.off())
+  drawn_text(file, grob_strings(g), rows = nrow(df) - length(groups))   # body rows; group headings left out
   invisible(file)
 }
 
