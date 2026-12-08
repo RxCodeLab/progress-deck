@@ -6,14 +6,15 @@
 #   source("table_grob.R"); tab <- cum_incidence_diff(time, event, group, 1:5, time_name = "Year")
 #   table_png(tab, "img/difference.png", notes = attr(tab, "note"))   # the note says which group minus which
 # Times use the same units as time; ymax is a proportion. The first factor level is the target/treated arm: a numeric 0/1
-# group sorts 0 first, so pass factor(treatment, levels = c(1, 0)). Curves stop at each group's last follow-up time, and
-# the difference table gives NA beyond it.
+# group sorts 0 first, so pass factor(treatment, levels = c(1, 0)). The fit and unweighted risk counts exclude
+# zero-weight rows. The curves and risk counts stop at each fitted group's last follow-up time.
 # 1 - Kaplan-Meier is the cumulative incidence of a single event type. With competing risks (for example death before the
 # outcome), use the Aalen-Johansen estimator instead (survfit with a multistate factor as the event; survival's "compete"
 # vignette). For model-standardised curves, draw the analysis's own estimates.
 # With weights or a cluster, CIs use the robust variance, clustered on `cluster` (for example the matched set) when given.
-# The difference CI is a Wald interval that assumes independent groups. Matched groups are not independent: when the
-# analysis has its own CIs (bootstrap over matched sets, for example), put those in the table instead.
+# For two groups with cluster IDs, supply the joint 95% CI from the analysis as joint_ci (time, lower, upper).
+# Optional arm_ci supplies analysis-based bounds by group level and time.
+# Sparse or invalid default bounds are omitted and explained on the exhibit.
 # digits = NULL gives one decimal, or two when every risk is under 5%.
 suppressPackageStartupMessages({ library(survival); library(ggplot2); library(grid); library(gridExtra); library(gtable) })
 
@@ -33,16 +34,22 @@ suppressPackageStartupMessages({ library(survival); library(ggplot2); library(gr
     }
     if (length(labels) != length(lev) || anyNA(labels)) stop("Supply one display label per group level.")
   }
-  d <- data.frame(time = time, event = as.integer(event), group = group)
-  if (is.null(weights) && is.null(cluster)) fit <- survfit(Surv(time, event) ~ group, data = d, conf.int = 0.95) else {
-    if (is.null(weights)) weights <- rep(1, n)
-    if (!is.numeric(weights) || length(weights) != n || any(!is.finite(weights) | weights < 0) ||
-        any(tapply(weights, group, sum) <= 0)) stop("weights must be finite, nonnegative, and have a positive sum in each group.")
-    if (!is.null(cluster) && (length(cluster) != n || anyNA(cluster))) stop("cluster must have one nonmissing value per person.")
-    d$cl <- if (is.null(cluster)) seq_len(n) else cluster
-    fit <- survfit(Surv(time, event) ~ group, data = d, weights = weights, cluster = cl, robust = TRUE, conf.int = 0.95)
+  if (!is.null(weights) &&
+      (!is.numeric(weights) || length(weights) != n || any(!is.finite(weights) | weights < 0) ||
+       any(tapply(weights, group, sum) <= 0))) {
+    stop("weights must be finite, nonnegative, and have a positive sum in each group.")
   }
-  list(fit = fit, time = time, group = group, levels = lev, labels = unname(as.character(labels)))
+  if (!is.null(cluster) && (length(cluster) != n || anyNA(cluster))) stop("cluster must have one nonmissing value per person.")
+  included <- if (is.null(weights)) rep(TRUE, n) else weights > 0
+  d <- data.frame(time = time, event = as.integer(event), group = group,
+                  weight = if (is.null(weights)) rep(1, n) else weights,
+                  cl = if (is.null(cluster)) seq_len(n) else cluster)
+  d <- d[included, , drop = FALSE]
+  if (is.null(weights) && is.null(cluster)) fit <- survfit(Surv(time, event) ~ group, data = d, conf.int = 0.95) else {
+    fit <- survfit(Surv(time, event) ~ group, data = d, weights = weight, cluster = cl, robust = TRUE, conf.int = 0.95)
+  }
+  list(fit = fit, time = d$time, event = d$event, group = d$group,
+       end = tapply(d$time, d$group, max), levels = lev, labels = unname(as.character(labels)))
 }
 
 .cum_incidence_times <- function(times) {
@@ -50,11 +57,12 @@ suppressPackageStartupMessages({ library(survival); library(ggplot2); library(gr
   sort(unique(times))
 }
 
+# Use 1 - Kaplan-Meier only without competing events. Otherwise plot the competing-risk estimator.
 cum_incidence_png <- function(time, event, group, file, weights = NULL, cluster = NULL, labels = NULL, times = NULL,
                               xlab = "Time", ylab = "Cumulative incidence", ymax = NULL, colours = NULL, linetypes = NULL,
                               width = 7, height = 5.3, base_size = 16, family = "Arial", res = 220) {
   z <- .cum_incidence_fit(time, event, group, weights, labels, cluster)
-  if (is.null(times)) times <- pretty(c(0, if (max(time) > 0) max(time) else 1), n = 5)
+  if (is.null(times)) times <- pretty(c(0, if (max(z$time) > 0) max(z$time) else 1), n = 5)
   times <- .cum_incidence_times(times)
   xmax <- max(times); ng <- length(z$levels)
   if (xmax <= 0) stop("The plot needs at least one positive time break.")
@@ -62,19 +70,48 @@ cum_incidence_png <- function(time, event, group, file, weights = NULL, cluster 
     f <- z$fit[i]
     d <- data.frame(time = c(0, f$time), incidence = c(0, 1 - f$surv),
                     lower = c(0, 1 - f$upper), upper = c(0, 1 - f$lower))
-    end <- min(xmax, max(z$time[z$group == z$levels[i]]))   # stop at the group's last follow-up
+    end <- min(xmax, z$end[i])
     d <- d[d$time <= end, ]
     if (tail(d$time, 1) < end) d <- rbind(d, transform(tail(d, 1), time = end))
     d$group <- factor(z$levels[i], levels = z$levels)
     d
   })
-  curve <- do.call(rbind, curves)
-  # Duplicate each interval's bounds at its right edge, so the ribbon steps with the KM curve.
-  ribbon <- do.call(rbind, lapply(curves, function(d) {
-    s <- d[head(rep(seq_len(nrow(d)), each = 2), -1), ]
-    s$time <- c(d$time[1], rep(d$time[-1], each = 2))
+  interval_reason <- function(i, d, at) {
+    included <- z$group == z$levels[i]
+    support <- .supported_ci(z$time[included], z$event[included], at)
+    .default_ci_reason(d$lower, d$upper, support, c(0, 1))
+  }
+  steps <- lapply(seq_along(curves), function(i) {
+    d <- curves[[i]]
+    s <- head(d, -1)
+    s$end <- d$time[-1]
+    s <- s[s$time < s$end, ]
+    # Assess support within the step, after any censoring at its left edge.
+    s$reason <- interval_reason(i, s, s$time + (s$end - s$time) / 2)
     s
+  })
+  bands <- do.call(rbind, steps)
+  ribbon <- bands[!nzchar(bands$reason), setdiff(names(bands), "reason")]
+  curve <- do.call(rbind, lapply(seq_along(curves), function(i) {
+    d <- curves[[i]]
+    d[nzchar(interval_reason(i, d, d$time)), c("lower", "upper")] <- NA_real_
+    d
   }))
+  missing_reasons <- bands$reason[nzchar(bands$reason)]
+  interval_note <- NULL
+  if (!nrow(bands) || length(missing_reasons)) {
+    reason <- if (!nrow(bands)) {
+      "no observed follow-up span"
+    } else if (all(grepl("^too few", missing_reasons))) {
+      "too few events or known event-free participants"
+    } else if (all(grepl("^the default", missing_reasons))) {
+      "invalid bounds"
+    } else {
+      "sparse follow-up or invalid bounds"
+    }
+    lead <- if (nrow(ribbon)) "Intervals not estimable in unshaded regions" else "Intervals not estimable"
+    interval_note <- paste0(lead, ":\n", reason, ".")
+  }
   if (is.null(ymax)) ymax <- min(1, tail(pretty(c(0, max(curve$upper, curve$incidence, 0.01, na.rm = TRUE)), n = 4), 1))
   if (length(ymax) != 1 || !is.finite(ymax) || ymax <= 0 || ymax > 1) stop("ymax must be a proportion in (0, 1].")
   # Okabe-Ito order unless colours are given (for example colours = c("black", "black"), linetypes = c("solid", "dashed") for print)
@@ -86,21 +123,27 @@ cum_incidence_png <- function(time, event, group, file, weights = NULL, cluster 
   # right margin: room for half of the widest at-risk count, which is centred on the last break
   rmar <- max(18, (base_size - 2) * 0.3 * nchar(format(max(table(z$group)), big.mark = ",")) + 6)
   p <- ggplot(curve, aes(x = time, group = group)) +
-    geom_ribbon(data = ribbon, aes(ymin = lower, ymax = upper, fill = group), alpha = 0.13, colour = NA) +
+    geom_rect(data = ribbon, aes(xmin = time, xmax = end, ymin = lower, ymax = upper, fill = group),
+              inherit.aes = FALSE, alpha = 0.13, colour = NA) +
     geom_step(aes(y = incidence, colour = group, linetype = group), linewidth = 1.1, direction = "hv") +
     scale_colour_manual(values = colours, breaks = z$levels, labels = z$labels) +
     scale_fill_manual(values = colours, guide = "none") +
     scale_linetype_manual(values = types, breaks = z$levels, labels = z$labels) + xscale() +
     scale_y_continuous(breaks = pretty(c(0, ymax), n = 4), labels = function(x) paste0(sapply(100 * x, format, trim = TRUE), "%")) +
-    coord_cartesian(ylim = c(0, ymax), expand = FALSE) + labs(x = xlab, y = ylab) +
+    coord_cartesian(ylim = c(0, ymax), expand = FALSE) + labs(x = xlab, y = ylab, subtitle = interval_note) +
     theme_classic(base_size = base_size, base_family = family) +
     theme(axis.text = element_text(colour = "black"), axis.line = element_line(colour = "black"),
           legend.position = "inside", legend.position.inside = c(0.03, 0.97), legend.justification = c(0, 1),
           legend.title = element_blank(), legend.background = element_blank(), legend.key = element_blank(),
           legend.text = element_text(size = base_size - 2), legend.key.height = unit(0.9, "lines"),
-          legend.margin = margin(0, 0, 0, 0), plot.margin = margin(8, rmar, 4, 8))
-  risk <- do.call(rbind, lapply(seq_len(ng), function(i)
-    data.frame(time = times, row = ng - i + 1, count = vapply(times, function(t) sum(time[z$group == z$levels[i]] >= t), integer(1)))))
+          legend.margin = margin(0, 0, 0, 0), plot.margin = margin(8, rmar, 4, 8),
+          plot.subtitle = element_text(size = base_size - 2))
+  risk <- do.call(rbind, lapply(seq_len(ng), function(i) {
+    ticks <- times[times <= z$end[i]]
+    followup <- z$time[z$group == z$levels[i]]
+    counts <- vapply(ticks, function(t) sum(followup >= t), integer(1))
+    data.frame(time = ticks, row = rep.int(ng - i + 1, length(ticks)), count = counts)
+  }))
   risk$lab <- format(risk$count, big.mark = ",", trim = TRUE)
   r <- ggplot(risk, aes(time, row, label = lab)) +
     geom_text(size = (base_size - 2) / (72.27 / 25.4), family = family) + xscale() +
@@ -108,7 +151,7 @@ cum_incidence_png <- function(time, event, group, file, weights = NULL, cluster 
     coord_cartesian(clip = "off") + labs(title = "No. at risk") +
     theme_void(base_size = base_size, base_family = family) +
     theme(axis.text.y = element_text(colour = "black", hjust = 1, size = base_size - 2,
-                                     margin = margin(r = (base_size - 2) * max(nchar(risk$lab)) * 0.3 + 8)),
+                                     margin = margin(r = (base_size - 2) * max(c(0L, nchar(risk$lab))) * 0.3 + 8)),
           plot.title = element_text(size = base_size - 1, margin = margin(b = 5)), plot.title.position = "plot",
           plot.margin = margin(2, rmar, 8, 8))
   dir.create(dirname(file), showWarnings = FALSE, recursive = TRUE)
@@ -118,40 +161,125 @@ cum_incidence_png <- function(time, event, group, file, weights = NULL, cluster 
   pg$widths <- rg$widths <- unit.pmax(pg$widths, rg$widths)
   risk_height <- unit((ng + 1) * (base_size + 5) + 14, "pt")
   grid.draw(arrangeGrob(pg, rg, ncol = 1, heights = unit.c(unit(1, "npc") - risk_height, risk_height)))
-  invisible(list(file = file, fit = z$fit))
+  invisible(list(file = file, fit = z$fit, curve = curve, ribbon = ribbon, risk = risk, interval_note = interval_note))
 }
 
+.valid_ci <- function(lower, upper, limits) {
+  is.finite(lower) & is.finite(upper) & lower < upper & lower >= limits[1] & upper <= limits[2]
+}
+
+.analysis_ci <- function(ci, keys, limits, label) {
+  fields <- c(keys, "lower", "upper")
+  if (!is.data.frame(ci) || !all(fields %in% names(ci)) ||
+      !all(vapply(ci[c("time", "lower", "upper")], is.numeric, logical(1))) ||
+      any(!is.finite(ci$time) | ci$time < 0) || anyNA(ci[keys]) || anyDuplicated(ci[keys])) {
+    stop(label, " needs unique ", paste(keys, collapse = " and "),
+         " values, nonnegative numeric time and numeric lower and upper columns.")
+  }
+  reason <- if ("reason" %in% names(ci)) trimws(as.character(ci$reason)) else rep("", nrow(ci))
+  missing_bounds <- is.na(ci$lower) & is.na(ci$upper) & !is.nan(ci$lower) & !is.nan(ci$upper)
+  explained <- missing_bounds & !is.na(reason) & nzchar(reason)
+  if (any(!.valid_ci(ci$lower, ci$upper, limits) & !explained)) {
+    stop(label, " needs finite ordered bounds in [", paste(limits, collapse = ", "),
+         "] or two NA bounds with a reason.")
+  }
+  ci$unavailable <- ifelse(explained, reason, "")
+  ci
+}
+
+# Count observed events and people known to be event-free at each requested time.
+# This is a screening rule for the default approximations, not a coverage guarantee.
+.supported_ci <- function(time, event, times) {
+  events <- findInterval(times, sort(time[event == 1]))
+  censored <- time[event == 0]
+  censored_before <- length(censored) - findInterval(-times, sort(-censored))
+  events >= 5 & length(time) - events - censored_before >= 5
+}
+
+.default_ci_reason <- function(lower, upper, supported, limits) {
+  ifelse(!supported, "too few observed events or known event-free participants",
+         ifelse(!.valid_ci(lower, upper, limits), "the default interval bounds are invalid", ""))
+}
+
+# Use this 1 - Kaplan-Meier contrast only without competing events. Otherwise use the analysis's competing-risk contrast.
 cum_incidence_diff <- function(time, event, group, times, weights = NULL, cluster = NULL, labels = NULL, digits = NULL,
-                               time_name = "Time", ci_newline = TRUE) {
+                               time_name = "Time", ci_newline = TRUE, joint_ci = NULL, arm_ci = NULL) {
   z <- .cum_incidence_fit(time, event, group, weights, labels, cluster)
+  if (length(z$levels) == 2 && !is.null(cluster) && is.null(joint_ci)) {
+    stop("Cluster supplied: pass the joint CI from the analysis as joint_ci (time, lower, upper).")
+  }
+  if (!is.null(joint_ci)) joint_ci <- .analysis_ci(joint_ci, "time", c(-1, 1), "joint_ci")
+  if (!is.null(arm_ci)) {
+    arm_ci <- .analysis_ci(arm_ci, c("group", "time"), c(0, 1), "arm_ci")
+    if (!all(arm_ci$group %in% z$levels)) stop("arm_ci group values must match the input group levels.")
+  }
   times <- .cum_incidence_times(times)
   summaries <- lapply(seq_along(z$levels), function(i) {
     s <- summary(z$fit[i], times = times, extend = TRUE)
-    beyond <- times > max(z$time[z$group == z$levels[i]])   # not followed that long: no estimate
+    included <- z$group == z$levels[i]
+    beyond <- times > z$end[i]
     for (k in c("surv", "lower", "upper", "std.err")) s[[k]][beyond] <- NA
+    s$supported_ci <- .supported_ci(z$time[included], z$event[included], times)
     s
   })
-  if (is.null(digits)) {   # one decimal, or two when every risk in the table is under 5% (one would round them to 0.x)
+  if (is.null(digits)) {
     top <- max(vapply(summaries, function(s) max(c(0, 1 - s$lower), na.rm = TRUE), numeric(1)))
     digits <- if (top < 0.05) 2 else 1
   }
-  num <- function(x) sub("^-", "\u2212", sub("^-(0(\\.0*)?)$", "\\1", sprintf("%.*f", digits, 100 * x)))   # minus signs, no "-0.0"
+  num <- function(x) sub("^-", "\u2212", sub("^-(0(\\.0*)?)$", "\\1", sprintf("%.*f", digits, 100 * x)))
   sep <- if (ci_newline) "\n(" else " ("
-  fmt <- function(est, lower, upper) ifelse(is.na(est), "NA", paste0(num(est), sep, num(lower), " to ", num(upper), ")"))
+  fmt <- function(est, lower, upper, reason) {
+    ifelse(!is.finite(est), "Not estimable",
+           ifelse(nzchar(reason), paste0(num(est), sep, "CI not estimable)"),
+                  paste0(num(est), sep, num(lower), " to ", num(upper), ")")))
+  }
+  reasons <- character()
   out <- data.frame(times, check.names = FALSE); names(out) <- time_name
   for (i in seq_along(summaries)) {
     s <- summaries[[i]]
-    out[[i + 1]] <- fmt(1 - s$surv, 1 - s$upper, 1 - s$lower)
+    estimate <- 1 - s$surv
+    lower <- 1 - s$upper
+    upper <- 1 - s$lower
+    reason <- .default_ci_reason(lower, upper, s$supported_ci, c(0, 1))
+    if (!is.null(arm_ci)) {
+      arm <- arm_ci[arm_ci$group == z$levels[i], ]
+      index <- match(times, arm$time)
+      use <- !is.na(index)
+      lower[use] <- arm$lower[index[use]]
+      upper[use] <- arm$upper[index[use]]
+      reason[use] <- arm$unavailable[index[use]]
+    }
+    reasons <- c(reasons, reason[is.finite(estimate)], if (any(!is.finite(estimate))) "requested time beyond observed follow-up")
+    out[[i + 1]] <- fmt(estimate, lower, upper, reason)
   }
+  note <- character()
   if (length(summaries) == 2) {
     a <- summaries[[1]]; b <- summaries[[2]]
     difference <- b$surv - a$surv
-    # summary.survfit supplies survival-scale SEs for both ordinary and robust fits.
-    half <- qnorm(0.975) * sqrt(a$std.err^2 + b$std.err^2)
-    out[["Difference\npoints (95% CI)"]] <- fmt(difference, difference - half, difference + half)
-    attr(out, "note") <- paste0("Difference: ", z$labels[1], " minus ", z$labels[2], ", in percentage points.")
+    if (is.null(joint_ci)) {
+      half <- qnorm(0.975) * sqrt(a$std.err^2 + b$std.err^2)
+      lower <- difference - half
+      upper <- difference + half
+      reason <- .default_ci_reason(lower, upper, a$supported_ci & b$supported_ci, c(-1, 1))
+    } else {
+      rows <- match(times, joint_ci$time)
+      if (any(is.finite(difference) & is.na(rows))) {
+        stop("joint_ci must supply a row for every time with an estimate.")
+      }
+      lower <- joint_ci$lower[rows]
+      upper <- joint_ci$upper[rows]
+      reason <- joint_ci$unavailable[rows]
+    }
+    heading <- if (ci_newline) "Difference\npoints (95% CI)" else "Difference (points, 95% CI)"
+    out[[heading]] <- fmt(difference, lower, upper, reason)
+    reasons <- c(reasons, reason[is.finite(difference)])
+    note <- paste0("Difference: ", z$labels[1], " minus ", z$labels[2], ", in percentage points.")
+    if (!is.null(joint_ci)) note <- c(note, "Difference CI from the analysis where available.")
   }
-  names(out)[seq_along(z$labels) + 1] <- paste0(z$labels, "\n% (95% CI)")
+  reasons <- unique(reasons[nzchar(reasons)])
+  if (length(reasons)) note <- c(note, paste0("Not estimable: ", paste(reasons, collapse = "; "), "."))
+  if (length(note)) attr(out, "note") <- paste(note, collapse = " ")
+  names(out)[seq_along(z$labels) + 1] <- paste0(z$labels, if (ci_newline) "\n% (95% CI)" else " % (95% CI)")
   out
 }
 

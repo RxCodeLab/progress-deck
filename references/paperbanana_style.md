@@ -1,0 +1,5 @@
+# Concept figure style
+
+Use a pure white #FFFFFF canvas, with no off-white panel, and space for large black text in the deck font (Arial unless the deck sets another) with dark-grey secondary labels. Keep light fills at least about 6% darker than white (each channel below 240), so whitening the canvas keeps them. Arrange reading from left to right, with separate rows when they carry separate flows. Use thin grey connectors and restrained outlines. Use boxes to group related steps and give a directed arrow a clear origin and endpoint. Keep arrowheads and branch labels clear of other lines.
+
+Copy the deck's group-to-colour assignments into each input. Use the Okabe–Ito palette where distinctions carry meaning. Typical assignments are vermilion `#D55E00` for the target and blue `#0072B2` for the comparator. Additional choices are bluish green `#009E73`, reddish purple `#CC79A7`, orange `#E69F00`, sky blue `#56B4E9` and yellow `#F0E442`. Use darker text on light fills and a plain label when a colour encodes a group. Keep text and arrow thickness readable at the size the image will occupy on the slide.

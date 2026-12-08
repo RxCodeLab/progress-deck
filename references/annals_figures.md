@@ -72,16 +72,18 @@ The main-text curves in these papers all rise, sit on a narrow y-axis and have a
 
 ## How the skill applies this
 
+Apply the [clinical rules](../SKILL.md) when choosing the estimator and placing definitions that affect interpretation.
+
 - **Time-to-event:**
-  - Draw `cum_incidence_png()` from `templates/cum_incidence.R`, from the same population and weights the model used.
-  - Put `cum_incidence_diff()` through `table_png()` at fixed times, such as each year.
-  - Use the analysis's own CIs (bootstrap, matched) in that table when it has them.
+  - Use `cum_incidence_png()` and `cum_incidence_diff(..., ci_newline = FALSE)` from `templates/cum_incidence.R` only without competing events. Use the same fitted population and weights, and put risk differences in an R table at meaningful fixed times.
+  - If competing events can preclude the outcome, use the study’s competing-risk estimator, such as Aalen–Johansen, and the corresponding absolute contrast.
+  - For clustered or matched two-arm comparisons, supply the analysis's joint bounds as `joint_ci`. See the [risk-difference recipe](workflow.md#matched-risk-differences) for units, subtraction direction, sparse support and unavailable intervals.
   - From a CohortMethod study population: `time` is `survivalTime` (days; divide by 365.25 for years), `event` is `outcomeCount > 0`, `group` is `treatment` with 1 first, and `cluster` is `stratumId`. With variable-ratio matching, give the treated weight 1 and each comparator in a stratum n treated / n comparator. `plotKaplanMeier` weights its adjusted curves the same way.
 - **Forest plots:** use a log axis for ratios with a line at 1, a linear axis for differences with a line at 0, and the supporting numbers per group in the columns (events / persons for a binary outcome, n with a mean or median for a continuous one).
 - **Other graphs:** no pie charts, no 3-D, no bars that hide variability; say whether an interval is an SD, a range or a CI. Use a table when a chart adds nothing (skill rule 3).
 - **Colour:** Annals charges nothing for colour. In a survey of 35 curve figures from 2023-2026 papers, made for this skill in November 2026 (`curve_colours.md` lists every figure), Annals mostly drew two black lines, solid and dashed (11 of 15). NEJM, JAMA and BMJ paired orange with blue, dark teal, grey or purple, and the Lancet used blue with red. The template's default is Okabe-Ito vermilion `#D55E00` for the target arm and blue `#0072B2` for the comparator, with 1.1 lines, the same way round as CohortMethod's propensity-score plot. Both have at least 3:1 contrast on white (3.9:1 and 5.2:1), the usual minimum for lines, and red-green colour-blind viewers can tell them apart; still check the slides on the projector you will use. ggplot2's default hues for two groups are paler (2.7:1 and 2.3:1). For a paper, `colours = c("black", "black"), linetypes = c("solid", "dashed")` gives the Annals look, and Annals restyles figures anyway.
-- **Abbreviations:** in a paper they go in the legend. On a slide they go in a grey note line under the figure (`table_png(..., notes =)` or `D.cap`).
-- **Flow diagram:** in a study of participants, draw it in R as the first figure, following the design's guideline above. For a longitudinal database study, the design diagram (`templates/design_diagram.R`, in the colours of Schneeweiss et al. 2019: cyan assessment windows, grey-blue washout, navy covariates, dark navy exposure, green hatched follow-up) comes next.
+- **Abbreviations:** in a paper they go in the legend. On a slide, put claim-critical definitions on the elements they explain. For example, label a risk estimate “Death treated as a competing event” next to that estimate. Abbreviations can go in a note only when the claim is understandable without the note. For example, expand a journal abbreviation in a source note if the audience needs it.
+- **Flow diagram:** in a study of participants, draw the flow in R and place population-defining flow in the analysis's Methods block, following the design's guideline above. Show numbers allocated and assessed in each arm of a completed trial, including with complete follow-up. Label unavailable counts as pending. For a longitudinal database study, use `templates/design_diagram.R` to explain the time windows.
 - **Exporting for submission:** draw the figures as PDF (vector) or TIFF. Slides keep PNG.
 
 ## Sources

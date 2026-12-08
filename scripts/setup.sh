@@ -1,18 +1,19 @@
 #!/usr/bin/env bash
-# One-time setup per Linux server, no sudo. Node packages and LibreOffice go under $PROGRESS_DECK_HOME (default ~/.local/share/progress-deck):
+# One-time setup on macOS or Linux, no sudo. Runtime files go under $PROGRESS_DECK_HOME (default ~/.local/share/progress-deck):
 #   node/node_modules   pptxgenjs and sharp, from npm (sharp needs Node 20.9 or later)
-#   libreoffice/        LibreOffice unpacked from the official .deb tarball (x86-64 or aarch64), used only for previews
-#   lo-profile/         LibreOffice's user profile for headless runs
+#   libreoffice/        Optional Linux LibreOffice unpacked from an official .deb tarball (x86-64 or aarch64)
 # Python (3.12 with python-pptx and pypdfium2) is fetched by uv when the check script runs; this script warms the cache.
 # R packages are checked, not installed. Exits non-zero if anything required is missing; rerunning is safe.
 #   bash scripts/setup.sh
 #   SKIP_LIBREOFFICE=1 bash scripts/setup.sh
 #   LO_TARBALL=/path/LibreOffice_..._deb.tar.gz bash scripts/setup.sh   # use a tarball already downloaded
 set -euo pipefail
-DECK_HOME=$(realpath -m "${PROGRESS_DECK_HOME:-$HOME/.local/share/progress-deck}")
+DECK_HOME=${PROGRESS_DECK_HOME:-$HOME/.local/share/progress-deck}
 LO_VERSION=${LO_VERSION:-25.8.7}
 LO_FULL=${LO_FULL:-25.8.7.3}
-mkdir -p "$DECK_HOME"
+mkdir -p -- "$DECK_HOME"
+DECK_HOME=$(cd -- "$DECK_HOME" && pwd -P)
+platform=$(uname -s)
 failed=0
 ok() { printf '  ok    %s\n' "$*"; }
 fail() { printf '  FAIL  %s\n' "$*"; failed=1; }
@@ -46,18 +47,38 @@ if command -v uv >/dev/null; then
   else
     fail "uv could not provide python 3.12 with python-pptx and pypdfium2"
   fi
+  # NumPy and SciPy serve only the PaperBanana comparison tools (deck.sh concept).
+  if uv run -q --no-project --python 3.12 --with python-pptx --with numpy --with scipy python -c "import numpy, scipy"; then
+    ok "uv: numpy and scipy for deck.sh concept"
+  else
+    warn "uv could not provide numpy and scipy: deck.sh concept will fetch them on first use"
+  fi
 else
   fail "uv not found: see https://docs.astral.sh/uv/getting-started/installation/ (a user install needs no sudo), then rerun"
 fi
 
-# --- LibreOffice, unpacked without sudo (previews only) ---------------------------------------------------------
+# --- LibreOffice for rendering --------------------------------------------------------------------------------
 case "$(uname -m)" in
   x86_64) LO_ARCH=x86_64; LO_TAG=x86-64 ;;
   aarch64|arm64) LO_ARCH=aarch64; LO_TAG=aarch64 ;;
   *) LO_ARCH=; LO_TAG= ;;
 esac
 if [ "${SKIP_LIBREOFFICE:-0}" = 1 ]; then
-  warn "LibreOffice skipped: decks still build and pass the open check, but no slide images are rendered"
+  warn "LibreOffice skipped. Use deck.sh check --inspection-only for structural checks. Required rendering stays pending until a renderer is configured."
+elif [ "$platform" = Darwin ]; then
+  mac_app=/Applications/LibreOffice.app/Contents/MacOS/soffice
+  if [ -n "${DECK_SOFFICE:-}" ]; then
+    if command -v "$DECK_SOFFICE" >/dev/null; then ok "configured LibreOffice renderer: $DECK_SOFFICE"
+    else warn "DECK_SOFFICE is not executable: $DECK_SOFFICE"; fi
+  elif [ -x "$mac_app" ]; then
+    ok "LibreOffice app: $mac_app"
+  elif command -v soffice >/dev/null; then
+    ok "LibreOffice on PATH: $(command -v soffice)"
+  else
+    warn "install LibreOffice for macOS or set DECK_SOFFICE to an existing renderer"
+  fi
+elif [ "$platform" != Linux ]; then
+  warn "automatic LibreOffice installation is Linux-only; set DECK_SOFFICE to an existing renderer"
 elif ls "$DECK_HOME"/libreoffice/opt/libreoffice*/program/soffice >/dev/null 2>&1; then
   ok "LibreOffice already unpacked"
 elif [ -z "$LO_ARCH" ] && [ -z "${LO_TARBALL:-}" ]; then
@@ -87,7 +108,7 @@ else
   rm -rf "$tmp"
 fi
 SOFFICE=$(ls "$DECK_HOME"/libreoffice/opt/libreoffice*/program/soffice 2>/dev/null | head -1 || true)
-if [ -n "$SOFFICE" ]; then
+if [ "$platform" = Linux ] && [ -n "$SOFFICE" ]; then
   missing=$(ldd "$(dirname "$SOFFICE")/soffice.bin" 2>/dev/null | grep "not found" || true)
   if [ -n "$missing" ]; then warn "LibreOffice needs system libraries that are missing: $missing"; fi
 fi

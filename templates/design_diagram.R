@@ -1,7 +1,9 @@
 # A study design diagram in the style of Schneeweiss S et al., Ann Intern Med 2019;170:398-406 (figure templates
 # CC BY, REPEAT Initiative): the cohort entry date (day 0) at the top with a grey bar down to the time axis, one box
 # per window in the paper's colours, white text in the boxes, and the follow-up window hatched in green. A window too
-# narrow for its text (such as days [0, 0]) is drawn as a sliver with its text beside it in the same colour.
+# narrow for its text (such as days [0, 0]) is drawn as a sliver with its text beside it in the same colour, on the
+# side with room for it. Window headings wrap to their box, and the cohort-entry heading stays inside the canvas
+# when day 0 sits near an edge.
 # Saved as PNG for slides and PDF for a paper.
 #   source("design_diagram.R")
 #   design_diagram(rows, entry = "First prescription of drug A", file = "img/design")
@@ -36,6 +38,8 @@ design_diagram <- function(rows, entry, file, notes = NULL, family = "Arial", wi
   ent_half <- min(3.2, max(nchar(c(entry, "Cohort entry date"))) * base_pt / 72 * 0.5 / 2 + 0.2)
   hi <- max(hi, (0 + ent_half * (hi - lo) / width) / (1 - ent_half / width))
   ux <- (hi - lo) / width                              # data units per inch
+  # with day 0 near the left edge (a follow-up diagram), the heading moves right just enough to stay on the canvas
+  ent_x <- max(0, lo + (ent_half - 0.1) * ux)
   X <- function(d) ifelse(d == -Inf, lo, ifelse(d == Inf, hi, g(d)))
   fmt_day <- function(d) ifelse(d == -Inf, paste0(m, "∞"), ifelse(d == Inf, "∞", gsub("-", m, format(d, big.mark = ","))))
   pt_in <- base_pt / 72; lh <- pt_in * 1.25; char_in <- pt_in * 0.5
@@ -52,32 +56,35 @@ design_diagram <- function(rows, entry, file, notes = NULL, family = "Arial", wi
     if (narrow) {                                      # a sliver at its days; text beside it in the box colour
       c0 <- (x0 + x1) / 2
       if (x1 - x0 < sliver) { x0 <- c0 - sliver / 2; x1 <- c0 + sliver / 2 }
-      left <- c0 <= 0
-      room <- if (left) (x0 - lo) / ux - 0.15 else (hi - x1) / ux - 0.15
-      body <- wrap(r$lines, min(room, 4.2))
-      n <- length(body) + 1; h <- lh * n + 0.07
+      room_left <- (x0 - lo) / ux - 0.15; room_right <- (hi - x1) / ux - 0.15
+      need <- min(4.2, max(nchar(c(hd, r$lines))) * char_in)
+      # beside the sliver on day 0's side of it, unless only the other side has room for the text
+      left <- if (c0 <= 0) room_left >= need || room_left >= room_right else room_right < need && room_left > room_right
+      room <- if (left) room_left else room_right
+      heads <- wrap(hd, min(room, 4.2)); body <- wrap(r$lines, min(room, 4.2))
+      n <- length(heads) + length(body); h <- lh * n + 0.07
       boxes[[length(boxes) + 1]] <- data.frame(x0, x1, top = y, bot = y - h, fill = col, line = NA)
       ys <- y - 0.035 - lh * (seq_len(n) - 0.5)
       texts[[length(texts) + 1]] <- data.frame(x = if (left) x0 - 0.08 * ux else x1 + 0.08 * ux, y = ys,
-        label = c(hd, body), face = c("bold", rep("plain", n - 1)), col = col, hjust = if (left) 1 else 0)
+        label = c(heads, body), face = c(rep("bold", length(heads)), rep("plain", length(body))), col = col, hjust = if (left) 1 else 0)
     } else if (r$kind == "followup") {                 # hatched green, with a white label box inside
-      body <- wrap(r$lines, min(box_in - 0.45, 3.6))
-      n <- length(body) + 1; h <- lh * n + 0.22
+      heads <- wrap(hd, min(box_in - 0.45, 3.6)); body <- wrap(r$lines, min(box_in - 0.45, 3.6))
+      n <- length(heads) + length(body); h <- lh * n + 0.22
       boxes[[length(boxes) + 1]] <- data.frame(x0, x1, top = y, bot = y - h, fill = "white", line = col)
       hatch[[length(hatch) + 1]] <- c(x0 = x0, x1 = x1, top = y, bot = y - h)
-      tw <- min(max(nchar(c(hd, body))) * char_in + 0.25, box_in - 0.2)
+      tw <- min(max(nchar(c(heads, body))) * char_in + 0.25, box_in - 0.2)
       cx <- (x0 + x1) / 2
       labels[[length(labels) + 1]] <- data.frame(x0 = cx - tw / 2 * ux, x1 = cx + tw / 2 * ux, top = y - 0.06, bot = y - h + 0.06)
       ys <- y - 0.11 - lh * (seq_len(n) - 0.5)
-      texts[[length(texts) + 1]] <- data.frame(x = cx, y = ys, label = c(hd, body),
-        face = c("bold", rep("plain", n - 1)), col = "black", hjust = 0.5)
+      texts[[length(texts) + 1]] <- data.frame(x = cx, y = ys, label = c(heads, body),
+        face = c(rep("bold", length(heads)), rep("plain", length(body))), col = "black", hjust = 0.5)
     } else {
-      body <- wrap(r$lines, box_in - 0.25)
-      n <- length(body) + 1; h <- lh * n + 0.08
+      heads <- wrap(hd, box_in - 0.25); body <- wrap(r$lines, box_in - 0.25)
+      n <- length(heads) + length(body); h <- lh * n + 0.08
       boxes[[length(boxes) + 1]] <- data.frame(x0, x1, top = y, bot = y - h, fill = col, line = NA)
       ys <- y - 0.04 - lh * (seq_len(n) - 0.5)
-      texts[[length(texts) + 1]] <- data.frame(x = (x0 + x1) / 2, y = ys, label = c(hd, body),
-        face = c("bold", rep("plain", n - 1)), col = "white", hjust = 0.5)
+      texts[[length(texts) + 1]] <- data.frame(x = (x0 + x1) / 2, y = ys, label = c(heads, body),
+        face = c(rep("bold", length(heads)), rep("plain", length(body))), col = "white", hjust = 0.5)
     }
     y <- y - h - 0.05
   }
@@ -104,7 +111,7 @@ design_diagram <- function(rows, entry, file, notes = NULL, family = "Arial", wi
   if (length(labels)) p <- p + geom_rect(data = do.call(rbind, labels), aes(xmin = x0, xmax = x1, ymin = bot, ymax = top), fill = "white", colour = DESIGN_COLOURS[["followup"]], linewidth = 0.4)
   p <- p +
     geom_text(data = texts, aes(x, y, label = label, fontface = face, colour = I(col), hjust = hjust), family = family, size = base_pt / .pt) +
-    annotate("text", x = 0, y = ent_y, label = ent, fontface = c("bold", rep("plain", length(ent) - 2), "bold"), family = family, size = base_pt / .pt) +
+    annotate("text", x = ent_x, y = ent_y, label = ent, fontface = c("bold", rep("plain", length(ent) - 2), "bold"), family = family, size = base_pt / .pt) +
     annotate("segment", x = lo, xend = hi, y = axis_y, yend = axis_y, linewidth = 0.9, arrow = arrow(length = unit(0.1, "in"), type = "closed")) +
     annotate("point", x = lo, y = axis_y, size = 2.4) +
     annotate("point", x = 0, y = axis_y + 0.07, shape = 25, size = 2.4, fill = "#BFBFBF", colour = "#BFBFBF") +
