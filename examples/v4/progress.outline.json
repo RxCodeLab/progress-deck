@@ -1,0 +1,120 @@
+{
+  "slides": [
+    {
+      "id": "progress-cover",
+      "section": "Progress",
+      "headline": "Recording urban bird calls",
+      "viewer_task": "Point to the listening stops along the route",
+      "items": [
+        {
+          "id": "headline",
+          "source": "Synthetic study",
+          "delivery": "visible",
+          "text": "Recording urban bird calls"
+        },
+        {
+          "id": "study-question",
+          "source": "Invented study plan, Opening",
+          "delivery": "spoken",
+          "text": "Can repeated visits to the same listening stops produce usable bird-call recordings?"
+        }
+      ],
+      "exhibits": [],
+      "pace": "move"
+    },
+    {
+      "id": "route",
+      "section": "Methods",
+      "headline": "Study steps",
+      "viewer_task": "Trace the path from route selection through review",
+      "items": [
+        {
+          "id": "headline",
+          "source": "Synthetic study",
+          "delivery": "visible",
+          "text": "Study steps"
+        },
+        {
+          "id": "independent-review",
+          "source": "Invented study plan, Methods",
+          "delivery": "spoken",
+          "text": "Two listeners review each recording independently."
+        }
+      ],
+      "exhibits": [],
+      "pace": "study"
+    },
+    {
+      "id": "recordings",
+      "section": "Results",
+      "headline": "Readable recordings",
+      "viewer_task": "Compare the counts on both passes",
+      "items": [
+        {
+          "id": "headline",
+          "source": "Synthetic study",
+          "delivery": "visible",
+          "text": "Readable recordings"
+        },
+        {
+          "id": "first-pass",
+          "source": "Synthetic field log",
+          "delivery": "visible",
+          "text": "33"
+        },
+        {
+          "id": "second-pass",
+          "source": "Synthetic field log",
+          "delivery": "visible",
+          "text": "23"
+        }
+      ],
+      "exhibits": [],
+      "pace": "study"
+    },
+    {
+      "id": "planned-review",
+      "section": "Results",
+      "headline": "Planned clip review",
+      "viewer_task": "Find the cells for the review counts",
+      "items": [
+        {
+          "id": "headline",
+          "source": "Synthetic study",
+          "delivery": "visible",
+          "text": "Planned clip review"
+        },
+        {
+          "id": "mock-label",
+          "source": "Invented study plan",
+          "delivery": "visible",
+          "text": "Planned exhibit: no results yet"
+        }
+      ],
+      "exhibits": [],
+      "pace": "move"
+    },
+    {
+      "id": "next-route",
+      "section": "Appendix",
+      "headline": "Route for the next visit",
+      "viewer_task": "Point to the distinct constraint on each route",
+      "items": [
+        {
+          "id": "headline",
+          "source": "Synthetic study",
+          "delivery": "visible",
+          "text": "Route for the next visit"
+        },
+        {
+          "id": "next-visit",
+          "source": "Invented study plan, next visit",
+          "delivery": "spoken",
+          "text": "The choice determines whether the next visit samples quieter streets or matches the previous route."
+        }
+      ],
+      "exhibits": [],
+      "pace": "move"
+    }
+  ]
+}

@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Slide form choices",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["slides"],
+  "properties": {
+    "slides": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "rounds", "chosen", "reason"],
+        "properties": {
+          "id": { "$ref": "#/$defs/text" },
+          "rounds": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 3,
+            "items": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 3,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["id", "png", "module", "critic"],
+                "properties": {
+                  "id": { "$ref": "#/$defs/text" },
+                  "png": { "$ref": "#/$defs/text" },
+                  "module": { "$ref": "#/$defs/text" },
+                  "critic": { "$ref": "#/$defs/text" }
+                }
+              }
+            }
+          },
+          "chosen": { "$ref": "#/$defs/text" },
+          "reason": { "$ref": "#/$defs/text" },
+          "remaining_confusion": { "$ref": "#/$defs/text" },
+          "kept_form": { "$ref": "#/$defs/text" },
+          "overview": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["asset", "receipt"],
+            "properties": {
+              "asset": { "$ref": "#/$defs/text" },
+              "receipt": { "$ref": "#/$defs/text" }
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "text": { "type": "string", "pattern": "\\S" }
+  }
+}

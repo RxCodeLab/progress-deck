@@ -1,0 +1,7 @@
+# The paper sequence
+
+Follow the published paper for a seminar and the agreed paper plan for progress. Open with a study overview, then make the clinical case for the question. With several planned analyses, map each to its data source first. Tell each substantive study or phase whole, with its own Background, Methods and Results. Use a plain divider between phases. Complete each pilot's design, findings and interpretation before the next plan. Give the method its own place when it is the contribution, then show its downstream use.
+
+For progress, follow Background, Methods and Results, including planned results. Keep a material limit alongside the result it qualifies. Close the complete main talk with “Thank you”. Use Appendix for supporting evidence and supplementary work. A journal seminar follows its paper and closes with a thank-you slide that may repeat the reference. Leave out a discussion-questions slide.
+
+Show the paper's main figures and tables in paper order, whole where they are introduced, from the latest verified analysis. Briefly explain consequential earlier choices where they matter. Keep exploration, superseded runs, repair details and planning benchmarks secondary. Where a correction is still under way, identify the current result and status accurately. Show mock paper result shells with their real rows, columns and units when results are still planned. Label rehearsal data visibly. Resolve mismatched counts and reachable lookups before presentation.

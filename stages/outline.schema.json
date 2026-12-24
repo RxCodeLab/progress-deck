@@ -1,0 +1,96 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Slide outline",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["slides"],
+  "properties": {
+    "slides": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "section", "headline", "viewer_task", "items", "exhibits"],
+        "properties": {
+          "id": { "$ref": "#/$defs/id" },
+          "section": { "$ref": "#/$defs/text" },
+          "headline": { "$ref": "#/$defs/text" },
+          "viewer_task": { "$ref": "#/$defs/text" },
+          "overview": { "type": "boolean" },
+          "pace": { "enum": ["study", "move"], "description": "study: dense evidence read with the presenter. move: a light slide." },
+          "items": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/item" } },
+          "exhibits": { "type": "array", "items": { "$ref": "#/$defs/exhibit" } }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "id": { "type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]*$" },
+    "text": { "type": "string", "pattern": "\\S" },
+    "item": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "text", "source", "delivery"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "text": { "$ref": "#/$defs/text" },
+        "source": { "$ref": "#/$defs/text" },
+        "delivery": { "enum": ["visible", "spoken", "removed"] },
+        "removal": {
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["reason", "owner_instruction"],
+              "properties": { "reason": { "$ref": "#/$defs/text" }, "owner_instruction": { "$ref": "#/$defs/text" } }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["reason", "repeats"],
+              "properties": { "reason": { "$ref": "#/$defs/text" }, "repeats": { "$ref": "#/$defs/id" } }
+            }
+          ]
+        }
+      },
+      "if": { "properties": { "delivery": { "const": "removed" } } },
+      "then": { "required": ["removal"] },
+      "else": { "not": { "required": ["removal"] } }
+    },
+    "exhibit": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "source", "kind"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "source": { "$ref": "#/$defs/text" },
+        "kind": { "enum": ["paper_crop", "study_exhibit", "new_visual"] },
+        "crop": {
+          "description": "Required for a paper exhibit. Crop coordinates use a top-left origin in PDF points.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["document", "page", "bounds"],
+          "properties": {
+            "document": { "$ref": "#/$defs/text", "description": "PDF path relative to --sources." },
+            "page": { "type": "integer", "minimum": 1 },
+            "bounds": {
+              "type": "array",
+              "minItems": 4,
+              "maxItems": 4,
+              "prefixItems": [
+                { "type": "number", "minimum": 0 },
+                { "type": "number", "minimum": 0 },
+                { "type": "number", "exclusiveMinimum": 0 },
+                { "type": "number", "exclusiveMinimum": 0 }
+              ]
+            }
+          }
+        }
+      },
+      "if": { "properties": { "kind": { "const": "paper_crop" } } },
+      "then": { "required": ["crop"] },
+      "else": { "not": { "required": ["crop"] } }
+    }
+  }
+}

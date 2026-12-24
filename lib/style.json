@@ -1,0 +1,28 @@
+{
+  "color": {
+    "ink": "1A2B3C",
+    "grey": "555D66",
+    "tag": "1C7293",
+    "accent": "2456A6",
+    "tint": "EAF0FA",
+    "soft": "F1F3F5",
+    "rule": "D8DDE2",
+    "ghost": "8A94A0",
+    "white": "FFFFFF"
+  },
+  "diagramColor": ["2272B2", "0086B8", "2F5597", "4E7C94", "002060", "2B7A5B", "1F2933"],
+  "size": {
+    "section": 12,
+    "title": 28,
+    "lead": 20,
+    "heading": 18,
+    "body": 16,
+    "label": 14,
+    "small": 12,
+    "foot": 10.5,
+    "cover": 32,
+    "coverSub": 18,
+    "divider": 32
+  },
+  "exhibitTextFloor": 11
+}

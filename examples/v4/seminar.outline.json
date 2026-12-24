@@ -1,0 +1,170 @@
+{
+  "slides": [
+    {
+      "id": "cover",
+      "section": "Opening",
+      "headline": "How volunteers describe shared gardens after dark",
+      "viewer_task": "Identify the synthetic article",
+      "items": [
+        {
+          "id": "headline",
+          "source": "Synthetic study",
+          "delivery": "visible",
+          "text": "How volunteers describe shared gardens after dark"
+        }
+      ],
+      "exhibits": [],
+      "pace": "move"
+    },
+    {
+      "id": "coding",
+      "section": "Methods",
+      "headline": "Coding example",
+      "viewer_task": "Trace the invented response to its code",
+      "items": [
+        {
+          "id": "headline",
+          "source": "Synthetic study",
+          "delivery": "visible",
+          "text": "Coding example"
+        },
+        {
+          "id": "coding-method",
+          "source": "Synthetic article, Methods",
+          "delivery": "spoken",
+          "text": "Coding preserves a link back to the text that supports it."
+        },
+        {
+          "id": "additional-definition",
+          "source": "Synthetic article, Methods",
+          "delivery": "spoken",
+          "text": "A code is a short label for a detail in a response."
+        }
+      ],
+      "exhibits": [],
+      "pace": "move"
+    },
+    {
+      "id": "themes",
+      "section": "Results",
+      "headline": "Codes and theme",
+      "viewer_task": "Follow both arrows to the same destination",
+      "items": [
+        {
+          "id": "headline",
+          "source": "Synthetic study",
+          "delivery": "visible",
+          "text": "Codes and theme"
+        }
+      ],
+      "exhibits": [],
+      "pace": "study"
+    },
+    {
+      "id": "theme-detail",
+      "section": "Results",
+      "headline": "Theme and counts",
+      "viewer_task": "Match the theme to its two rows",
+      "items": [
+        {
+          "id": "headline",
+          "source": "Synthetic study",
+          "delivery": "visible",
+          "text": "Theme and counts"
+        },
+        {
+          "id": "theme",
+          "source": "Synthetic article, Figure 1",
+          "delivery": "visible",
+          "text": "Feeling welcome"
+        },
+        {
+          "id": "interpretation",
+          "source": "Synthetic article, Figure 1",
+          "delivery": "spoken",
+          "text": "The theme is the authors’ interpretation of the two details."
+        }
+      ],
+      "exhibits": [],
+      "pace": "study"
+    },
+    {
+      "id": "earlier",
+      "section": "Discussion",
+      "headline": "Earlier work",
+      "viewer_task": "See what this study adds in each row",
+      "items": [
+        {
+          "id": "headline",
+          "source": "Synthetic study",
+          "delivery": "visible",
+          "text": "Earlier work"
+        },
+        {
+          "id": "setting",
+          "source": "Synthetic article, Discussion",
+          "delivery": "visible",
+          "text": "Visits after dark"
+        },
+        {
+          "id": "gap",
+          "source": "Synthetic article, Discussion",
+          "delivery": "spoken",
+          "text": "Earlier studies asked closed questions in the daytime."
+        }
+      ],
+      "exhibits": [],
+      "pace": "study"
+    },
+    {
+      "id": "strengths",
+      "section": "Discussion",
+      "headline": "Strengths and limitations",
+      "viewer_task": "Read one list, then the other",
+      "items": [
+        {
+          "id": "headline",
+          "source": "Synthetic study",
+          "delivery": "visible",
+          "text": "Strengths and limitations"
+        },
+        {
+          "id": "context",
+          "source": "Synthetic article, Discussion",
+          "delivery": "visible",
+          "text": "Responses read in context"
+        },
+        {
+          "id": "season",
+          "source": "Synthetic article, Discussion",
+          "delivery": "visible",
+          "text": "One season"
+        },
+        {
+          "id": "season-reason",
+          "source": "Synthetic article, Discussion",
+          "delivery": "spoken",
+          "text": "One season cannot show how use changes over the year."
+        }
+      ],
+      "exhibits": [],
+      "pace": "study"
+    },
+    {
+      "id": "closing",
+      "section": "Closing",
+      "headline": "Thank you",
+      "viewer_task": "Know that the talk is over",
+      "items": [
+        {
+          "id": "headline",
+          "source": "Synthetic study",
+          "delivery": "visible",
+          "text": "Thank you"
+        }
+      ],
+      "exhibits": [],
+      "pace": "move"
+    }
+  ]
+}
